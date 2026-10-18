@@ -165,7 +165,7 @@ table.grid td:first-child,table.grid th:first-child{text-align:left}
     <div class="card">
       <h2>Check in <span class="tiny" id="lastCheckin" style="text-transform:none;letter-spacing:0"></span></h2>
       <div class="starrow"><span>Anxiety</span><div class="stars anx" data-k="anxiety"></div></div>
-      <div class="starrow"><span>Happiness</span><div class="stars" data-k="happiness"></div></div>
+      <div class="starrow"><span>Energy</span><div class="stars" data-k="energy"></div></div>
       <button class="btn" id="ciSave" style="margin-top:10px">Check in</button>
     </div>
     <div class="card">
@@ -185,7 +185,7 @@ table.grid td:first-child,table.grid th:first-child{text-align:left}
     <div class="card">
       <h2>Check-ins, last 60 days</h2>
       <svg class="line" id="ciLine" viewBox="0 0 300 90" preserveAspectRatio="none" style="height:90px"></svg>
-      <div class="legend"><span><i style="background:var(--danger)"></i>anxiety</span><span><i style="background:var(--accent)"></i>happiness</span><span id="ciCount"></span></div>
+      <div class="legend"><span><i style="background:var(--danger)"></i>anxiety</span><span><i style="background:var(--accent2)"></i>energy</span><span id="ciCount"></span></div>
     </div>
     <div class="card">
       <h2>Days per week</h2>
@@ -775,7 +775,7 @@ function habitEvents(id){
   if(id==='meditate') sits.forEach(s=>ev.push({t:Date.parse(s.started_at), sec:s.duration_sec, d:{mode:'timed'}}));
   return ev.sort((a,b)=>b.t-a.t);
 }
-const checkins = ()=>entries.filter(e=>e.kind==='checkin').map(e=>({t:Date.parse(e.at), anxiety:e.data?.anxiety||null, happiness:e.data?.happiness||null}));
+const checkins = ()=>entries.filter(e=>e.kind==='checkin').map(e=>({t:Date.parse(e.at), anxiety:e.data?.anxiety||null, energy:e.data?.energy||null}));
 
 async function addEntry(e){
   e.id = uid(); e._pending = true;
@@ -785,7 +785,7 @@ async function addEntry(e){
 }
 
 // check-in
-let ci = {anxiety:null, happiness:null};
+let ci = {anxiety:null, energy:null};
 function renderStars(){
   document.querySelectorAll('.stars').forEach(el=>{
     const v = ci[el.dataset.k]||0;
@@ -797,9 +797,9 @@ document.querySelectorAll('.stars').forEach(el=>el.onclick = e=>{
   const k = el.dataset.k; ci[k] = ci[k]===+b.dataset.v ? null : +b.dataset.v; renderStars();
 });
 $('#ciSave').onclick = ()=>{
-  if(!ci.anxiety && !ci.happiness) return toast('Tap some stars first');
-  const data = {}; if(ci.anxiety) data.anxiety=ci.anxiety; if(ci.happiness) data.happiness=ci.happiness;
-  ci = {anxiety:null, happiness:null};
+  if(!ci.anxiety && !ci.energy) return toast('Tap some stars first');
+  const data = {}; if(ci.anxiety) data.anxiety=ci.anxiety; if(ci.energy) data.energy=ci.energy;
+  ci = {anxiety:null, energy:null};
   addEntry({kind:'checkin', at:new Date().toISOString(), duration_sec:null, data}); toast('Checked in');
 };
 
@@ -871,7 +871,7 @@ function saveDraft(){
 // rendering
 function describe(e){
   const d = e.data||{}, p = [];
-  if(e.kind==='checkin'){ if(d.anxiety) p.push(`anxiety ${d.anxiety}/5`); if(d.happiness) p.push(`happiness ${d.happiness}/5`); }
+  if(e.kind==='checkin'){ if(d.anxiety) p.push(`anxiety ${d.anxiety}/5`); if(d.energy) p.push(`energy ${d.energy}/5`); }
   if(e.kind==='meditate' && d.mode) p.push(d.mode);
   if(e.kind==='exercise'){
     if(d.type) p.push(d.what || d.type);
@@ -961,14 +961,14 @@ function renderTrends(){
 
   // daily average check-in line
   const byDay = {};
-  cis.filter(c=>Date.now()-c.t<60*DAY).forEach(c=>{ const k=dayKey(c.t); (byDay[k] ||= {a:[],h:[]}); if(c.anxiety) byDay[k].a.push(c.anxiety); if(c.happiness) byDay[k].h.push(c.happiness); });
+  cis.filter(c=>Date.now()-c.t<60*DAY).forEach(c=>{ const k=dayKey(c.t); (byDay[k] ||= {a:[],e:[]}); if(c.anxiety) byDay[k].a.push(c.anxiety); if(c.energy) byDay[k].e.push(c.energy); });
   const y = v=>85-(v-1)/4*78;
   const series = (f, color)=>{
     const pts = [];
     for(let i=59;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); const v=byDay[dayKey(d)]; const m=v&&mean(v[f]); if(m) pts.push([(59-i)/59*290+5, y(m)]); }
     return pts.length ? `<polyline fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" points="${pts.map(p=>p.join(',')).join(' ')}"/>` : '';
   };
-  $('#ciLine').innerHTML = [1,2,3,4,5].map(n=>`<line x1="0" x2="300" y1="${y(n)}" y2="${y(n)}" stroke="#26312c" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('') + series('a','#d98b7a') + series('h','#9fc7a3');
+  $('#ciLine').innerHTML = [1,2,3,4,5].map(n=>`<line x1="0" x2="300" y1="${y(n)}" y2="${y(n)}" stroke="#26312c" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('') + series('a','#d98b7a') + series('e','#d7b98a');
   $('#ciCount').textContent = `${cis.length} check-ins`;
 
   // days per week, with that week's average check-in
@@ -980,15 +980,15 @@ function renderTrends(){
     const inWk = t=>t>=+s && t<+e;
     const wc = cis.filter(c=>inWk(c.t));
     const avg = f=>{ const m=mean(wc.map(c=>c[f]).filter(Boolean)); return m?m.toFixed(1):'–'; };
-    rows += `<tr><td>${s.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</td>${HABITS.map(h=>`<td>${new Set(evs[h.id].filter(x=>inWk(x.t)).map(x=>dayKey(x.t))).size||'·'}</td>`).join('')}<td>${avg('anxiety')}</td><td>${avg('happiness')}</td></tr>`;
+    rows += `<tr><td>${s.toLocaleDateString(undefined,{month:'short',day:'numeric'})}</td>${HABITS.map(h=>`<td>${new Set(evs[h.id].filter(x=>inWk(x.t)).map(x=>dayKey(x.t))).size||'·'}</td>`).join('')}<td>${avg('anxiety')}</td><td>${avg('energy')}</td></tr>`;
   }
-  $('#weekly').innerHTML = `<table class="grid"><tr><th>Week</th>${HABITS.map(h=>`<th style="color:${h.color}">${h.name.slice(0,4)}</th>`).join('')}<th>Anx</th><th>Hap</th></tr>${rows}</table>`;
+  $('#weekly').innerHTML = `<table class="grid"><tr><th>Week</th>${HABITS.map(h=>`<th style="color:${h.color}">${h.name.slice(0,4)}</th>`).join('')}<th>Anx</th><th>Nrg</th></tr>${rows}</table>`;
 
   // correlations
   const rated = f=>cis.filter(c=>c[f]).length;
-  const n = Math.max(rated('anxiety'), rated('happiness'));
-  if(Math.max(rated('anxiety'), rated('happiness')) < MIN_CHECKINS){
-    $('#corr').innerHTML = `<p class="muted" style="margin:0">Needs at least ${MIN_CHECKINS} check-ins — ${MIN_CHECKINS-Math.max(rated('anxiety'),rated('happiness'))} to go. Check in on days you do things and days you don't.</p>`;
+  const n = Math.max(rated('anxiety'), rated('energy'));
+  if(n < MIN_CHECKINS){
+    $('#corr').innerHTML = `<p class="muted" style="margin:0">Needs at least ${MIN_CHECKINS} check-ins — ${MIN_CHECKINS-n} to go. Check in on days you do things and days you don't.</p>`;
     return;
   }
   const cell = (f, h)=>{
@@ -1005,12 +1005,12 @@ function renderTrends(){
     const se = diff===null ? 0 : Math.sqrt(vr(w)/w.length + vr(wo)/wo.length);
     const diffSolid = diff!==null && (se ? Math.abs(diff)/se >= 2 : Math.abs(diff) > 0);
     const rSolid = r!==null && Math.abs(r) >= 2/Math.sqrt(rs.length);
-    const good = diff===null ? null : (f==='happiness' ? diff>0 : diff<0);
+    const good = diff===null ? null : (f==='energy' ? diff>0 : diff<0);
     const sign = (x, dp)=>(x>0?'+':'')+x.toFixed(dp).replace(/^([+-]?)0\./,'$1.');
     return `<td><b class="${diffSolid?'':'weak'}" style="color:${good===null||!diffSolid?'inherit':good?'var(--accent)':'var(--danger)'}">${diff===null?'–':sign(diff,1)}</b><small class="${rSolid?'':'weak'}">${r===null?'r –':'r '+sign(r,2)}</small></td>`;
   };
-  $('#corr').innerHTML = `<table class="grid corr"><tr><th></th><th>Happiness</th><th>Anxiety</th></tr>
-    ${HABITS.map(h=>`<tr><td style="color:${h.color}">${h.name}</td>${cell('happiness',h)}${cell('anxiety',h)}</tr>`).join('')}</table>
+  $('#corr').innerHTML = `<table class="grid corr"><tr><th></th><th>Energy</th><th>Anxiety</th></tr>
+    ${HABITS.map(h=>`<tr><td style="color:${h.color}">${h.name}</td>${cell('energy',h)}${cell('anxiety',h)}</tr>`).join('')}</table>
     <p class="tiny" style="margin:10px 0 0">Big number: average rating at check-ins within 24h <i>after</i> doing it, minus the average otherwise (green = better, red = worse). <b>r</b>: how ratings track with the number of the previous 7 days you did it, from −1 to +1. Faded = could easily be chance at ${n} check-ins. It shows what goes together, not what causes what.</p>`;
 }
 

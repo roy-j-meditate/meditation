@@ -34,7 +34,7 @@ create policy "anon all sits" on sits for all to anon using (true) with check (t
 alter table profiles add column if not exists prior_sits int not null default 0, add column if not exists prior_minutes int not null default 0;
 
 -- habits + check-ins. kind: meditate | exercise | walk | read | checkin
--- data holds the optional details (mode, type, style, level, rounds, work_sec, rest_sec, distance, anxiety, happiness, ...)
+-- data holds the optional details (mode, type, style, level, rounds, work_sec, rest_sec, distance, anxiety, energy, ...)
 create table if not exists entries (
   id uuid primary key,
   username text not null references profiles(username) on delete cascade,
