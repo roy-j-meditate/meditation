@@ -8,10 +8,14 @@ name: Supabase keep-alive
 on:
   schedule:
     - cron: "17 */6 * * *"
+    # Monthly: GitHub disables scheduled workflows after 60 days with no
+    # commits, so commit a timestamp on the 1st to keep this one alive.
+    - cron: "41 3 1 * *"
   workflow_dispatch:
 
 jobs:
   ping:
+    if: github.event.schedule != '41 3 1 * *'
     runs-on: ubuntu-latest
     env:
       SB_URL: https://ogzvbiezyqoofjgautvx.supabase.co
@@ -39,3 +43,19 @@ jobs:
             -H "Content-Type: application/json" \
             -H "Prefer: resolution=merge-duplicates,return=minimal" \
             -d "{\"username\":\"_keepalive\",\"updated_at\":\"$now\"}"
+
+  heartbeat-commit:
+    if: github.event.schedule == '41 3 1 * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Commit timestamp
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > .github/keepalive-heartbeat
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/keepalive-heartbeat
+          git commit -m "Keep-alive heartbeat (stops GitHub disabling the schedule)"
+          git push
