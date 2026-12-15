@@ -1,23 +1,41 @@
 name: Supabase keep-alive
 
-# Supabase pauses free projects after ~7 days without activity.
-# One read a day keeps it awake. The publishable key is public by design.
+# Supabase pauses free projects after ~7 days without activity, and a single
+# daily read was not enough (GitHub also delays/skips scheduled runs).
+# So: run every 6 hours, do a read AND a real write (upsert a hidden
+# `_keepalive` profile row the app never looks up), and retry on hiccups.
+# The publishable key is public by design (anon has full access via RLS).
 on:
   schedule:
-    - cron: "17 9 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    env:
+      SB_URL: https://ogzvbiezyqoofjgautvx.supabase.co
+      SB_KEY: sb_publishable_tWZmdcRPQAxlAkhwoD4DZw_smmD0WSz
     steps:
-      - name: Query sits table
-        env:
-          SB_URL: https://ogzvbiezyqoofjgautvx.supabase.co
-          SB_KEY: sb_publishable_tWZmdcRPQAxlAkhwoD4DZw_smmD0WSz
+      - name: Read sits + write keep-alive row
         run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' \
-            "$SB_URL/rest/v1/sits?select=id&limit=1" \
-            -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY")
-          echo "HTTP $code"
-          [ "$code" = "200" ]
+          req() {  # req <label> <curl args...>  -> retries up to 5x
+            for i in 1 2 3 4 5; do
+              code=$(curl -s -o /tmp/body -w '%{http_code}' --max-time 30 \
+                -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" "${@:2}") || code="curl-exit-$?"
+              echo "$1 attempt $i: HTTP $code"
+              case "$code" in 2??) return 0;; esac
+              head -c 300 /tmp/body 2>/dev/null; echo
+              sleep $((i * 20))
+            done
+            echo "::error::$1 failed. If HTTP 521 / DNS errors, the project is already paused: restore it at https://supabase.com/dashboard"
+            return 1
+          }
+
+          req read "$SB_URL/rest/v1/sits?select=id&limit=1"
+
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          req write -X POST "$SB_URL/rest/v1/profiles?on_conflict=username" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            -d "{\"username\":\"_keepalive\",\"updated_at\":\"$now\"}"
